@@ -1,0 +1,59 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Naver IT news Telegram bot
+
+Parameters:
+  ScheduleExpression:
+    Type: String
+    Default: cron(0 9 * * ? *)
+    Description: Schedule expression (Asia/Seoul)
+  ScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [ENABLED, DISABLED]
+
+Resources:
+  NewsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: lambda_function.lambda_handler
+      Runtime: python3.14
+      Architectures: [arm64]
+      MemorySize: 256
+      # 크롤링 재시도(최대 약 80초)와 기사 10건 전송, 429 대기 시간을 고려한 값
+      Timeout: 180
+      LoggingConfig:
+        LogGroup: !Ref NewsLogGroup
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: ssm:GetParameters
+              Resource:
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/naver-itnews-bot/token
+                - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/naver-itnews-bot/chat-id
+      # 자동 재시도하면 같은 기사가 중복 전송될 수 있다.
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
+      Events:
+        Daily:
+          Type: ScheduleV2
+          Properties:
+            OmitName: true
+            ScheduleExpression: !Ref ScheduleExpression
+            ScheduleExpressionTimezone: Asia/Seoul
+            State: !Ref ScheduleState
+            RetryPolicy:
+              MaximumRetryAttempts: 0
+
+  NewsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+
+Outputs:
+  FunctionName:
+    Value: !Ref NewsFunction
+  LogGroupName:
+    Value: !Ref NewsLogGroup
