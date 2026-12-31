@@ -63,7 +63,7 @@ flowchart TD
 
 ## 로컬 실행
 
-Python 3.14를 기준으로 합니다.
+매일 실행에는 Python 3.14를 사용합니다. 테스트는 3.14와 3.15, 아직 정식 출시 전인 3.16에서 실행합니다.
 
 ```bash
 python3.14 -m venv .venv && source .venv/bin/activate
@@ -121,6 +121,15 @@ python src/lambda_function.py               # 뉴스 전송
 ```
 
 AWS Lambda로도 실행할 수 있도록 구성해 두었지만 지금은 사용하지 않으며, 실제 AWS 계정에서는 아직 테스트하지 않았습니다. 설정 방법은 [AWS Lambda로 실행](docs/lambda.md)에 있습니다.
+
+### Python 3.16으로 전환
+
+3.16은 2027년 10월 정식 출시 예정입니다. 그전에는 3.16 테스트가 실패해도 배포를 막지 않습니다. 정식 출시 후 테스트가 통과하면 아래 파일을 수정합니다.
+
+- `daily.yml`: `python-version`을 `3.16`으로 변경
+- `deploy.yml`: `test`의 `continue-on-error` 삭제
+- `requirements-dev.txt`: `cfn-lint`가 3.16을 지원하는 버전으로 올리고 `python_version` 조건 삭제
+- `template.yaml`의 `Runtime`과 `deploy.yml`의 `deploy`에 있는 `python-version`: AWS Lambda가 `python3.16`을 지원하면 함께 변경
 
 ## 문제 해결
 

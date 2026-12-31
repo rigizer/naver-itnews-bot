@@ -67,18 +67,27 @@ def visible_text(tag):
     return " ".join("".join(texts).split())
 
 
+def absolute_url(page_url, href):
+    # 잘못된 주소는 ValueError가 난다. Python 3.16부터는 포트가 잘못된 주소도 해당한다.
+    # 링크 하나 때문에 수집 전체가 실패하지 않도록 빈 주소로 바꿔 건너뛴다.
+    try:
+        return urljoin(page_url, href)
+    except ValueError:
+        return ""
+
+
 def find_items(content, page_url):
     for item in content.select("li.sa_item:not(.is_blind)"):
         link = item.select_one("a.sa_text_title[href]")
         if link:
             title = link.select_one(".sa_text_strong") or link
-            yield visible_text(title), urljoin(page_url, link["href"])
+            yield visible_text(title), absolute_url(page_url, link["href"])
 
 
 def find_article_links(content, page_url):
     # 클래스 이름이 바뀐 경우를 대비해 기사 주소 형식만으로 찾는다.
     for link in content.select("a[href]"):
-        url = urljoin(page_url, link["href"])
+        url = absolute_url(page_url, link["href"])
         if ARTICLE_URL.match(url) and "comment" not in url:
             yield visible_text(link), url
 

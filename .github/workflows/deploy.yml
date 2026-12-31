@@ -11,16 +11,25 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.14", "3.15", "3.16"]
+    # 3.16은 아직 정식 출시 전이라 실패해도 배포를 막지 않는다. 실패한 작업은 그대로 표시된다.
+    continue-on-error: ${{ matrix.python-version == '3.16' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: ${{ matrix.python-version }}
+          allow-prereleases: true
           cache: pip
           cache-dependency-path: "**/requirements*.txt"
       - run: pip install -r requirements-dev.txt
       - run: pytest
-      - run: cfn-lint template.yaml setup/bootstrap.yaml
+      # 결과가 Python 버전과 무관하므로 한 번만 실행한다.
+      - if: matrix.python-version == '3.14'
+        run: cfn-lint template.yaml setup/bootstrap.yaml
 
   deploy:
     needs: test

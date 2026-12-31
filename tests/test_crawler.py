@@ -44,6 +44,21 @@ def test_parse_excludes_hidden_and_comment_text():
     assert parse(f'<a href="{url}1"><!-- 주석 -->제목</a>') == [Article("제목", url + "1")]
 
 
+@pytest.mark.parametrize("href", ["http://[broken", "http://example.test:{port}/"])
+def test_parse_skips_invalid_links(href):
+    url = "https://n.news.naver.com/mnews/article/001/0000000001"
+    assert parse(f'<a href="{href}">링크</a><a href="{url}">제목</a>') == [Article("제목", url)]
+
+
+def test_parse_skips_items_with_invalid_links():
+    url = "https://n.news.naver.com/mnews/article/001/0000000001"
+    html = "".join(
+        f'<li class="sa_item"><a class="sa_text_title" href="{href}">제목</a></li>'
+        for href in ("http://[broken", url)
+    )
+    assert parse(html) == [Article("제목", url)]
+
+
 def test_parse_returns_at_most_ten():
     html = "".join(
         f'<li class="sa_item"><a class="sa_text_title" '
