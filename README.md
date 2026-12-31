@@ -7,9 +7,7 @@
 [![Daily news](https://github.com/rigizer/naver-itnews-bot/actions/workflows/daily.yml/badge.svg?branch=main)](https://github.com/rigizer/naver-itnews-bot/actions/workflows/daily.yml)
 [![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 
-<p><img src="docs/images/telegram-example.svg" width="460" alt="텔레그램 채팅방에 기사 제목과 링크가 한 건씩 도착한 화면 예시"></p>
-
-<sub>메시지 예시입니다. 기사 제목과 링크는 실제가 아닙니다.</sub>
+<p><img src="docs/images/telegram-example.png" width="360" alt="텔레그램 채팅방에 네이버 IT 뉴스 기사 5건이 제목과 링크로 도착한 실제 화면"></p>
 
 </div>
 
