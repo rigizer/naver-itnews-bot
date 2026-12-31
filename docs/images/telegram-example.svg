@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="452" viewBox="0 0 460 452" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', 'Noto Sans CJK KR', sans-serif">
+  <title id="title">텔레그램 메시지 예시</title>
+  <desc id="desc">봇이 기사 제목과 링크를 한 건씩 보낸 채팅 화면. 기사 제목과 링크는 모두 지어낸 것이다.</desc>
+  <defs>
+    <clipPath id="card"><rect x="1" y="1" width="458" height="450" rx="14"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#card)">
+    <rect width="460" height="452" fill="#0e1621"/>
+    <rect width="460" height="58" fill="#17212b"/>
+  </g>
+  <rect x="1" y="1" width="458" height="450" rx="14" fill="none" stroke="#5b6b7b" stroke-width="1.5"/>
+
+  <circle cx="36" cy="29" r="18" fill="#3a8fd6"/>
+  <g fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="27.5" y="21" width="17" height="16" rx="2"/>
+    <path d="M31.5 26h9M31.5 29.5h9M31.5 33h5"/>
+  </g>
+  <text x="66" y="26" font-size="15" font-weight="600" fill="#f5f7f9">IT 뉴스</text>
+  <text x="66" y="44" font-size="12" fill="#8fa3b5">봇</text>
+
+  <rect x="203" y="70" width="54" height="22" rx="11" fill="#1f2c39"/>
+  <text x="230" y="85.5" font-size="12" fill="#c3cfda" text-anchor="middle">오늘</text>
+
+  <g id="messages">
+    <g transform="translate(16 104)">
+      <rect width="412" height="72" rx="12" fill="#1c2b3a"/>
+      <text x="14" y="25" font-size="15" fill="#f5f7f9">차세대 저전력 반도체 시제품 공개</text>
+      <text x="14" y="47" font-size="13" fill="#6ab7f5">https://n.news.naver.com/article/000/0000000001</text>
+      <text x="400" y="64" font-size="11" fill="#8fa3b5" text-anchor="end">07:04</text>
+    </g>
+    <g transform="translate(16 184)">
+      <rect width="412" height="72" rx="12" fill="#1c2b3a"/>
+      <text x="14" y="25" font-size="15" fill="#f5f7f9">소형 위성, 첫 지구 관측 사진 전송</text>
+      <text x="14" y="47" font-size="13" fill="#6ab7f5">https://n.news.naver.com/article/000/0000000002</text>
+      <text x="400" y="64" font-size="11" fill="#8fa3b5" text-anchor="end">07:04</text>
+    </g>
+    <g transform="translate(16 264)">
+      <rect width="412" height="72" rx="12" fill="#1c2b3a"/>
+      <text x="14" y="25" font-size="15" fill="#f5f7f9">오픈소스 번역 모델 새 버전 출시</text>
+      <text x="14" y="47" font-size="13" fill="#6ab7f5">https://n.news.naver.com/article/000/0000000003</text>
+      <text x="400" y="64" font-size="11" fill="#8fa3b5" text-anchor="end">07:04</text>
+    </g>
+    <g transform="translate(16 344)">
+      <rect width="412" height="72" rx="12" fill="#1c2b3a"/>
+      <text x="14" y="25" font-size="15" fill="#f5f7f9">스마트폰 배터리 수명 늘리는 충전 기술 개발</text>
+      <text x="14" y="47" font-size="13" fill="#6ab7f5">https://n.news.naver.com/article/000/0000000004</text>
+      <text x="400" y="64" font-size="11" fill="#8fa3b5" text-anchor="end">07:04</text>
+    </g>
+  </g>
+
+  <g fill="#8fa3b5">
+    <circle cx="220" cy="434" r="2.5"/><circle cx="230" cy="434" r="2.5"/><circle cx="240" cy="434" r="2.5"/>
+  </g>
+</svg>
