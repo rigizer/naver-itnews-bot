@@ -1,0 +1,65 @@
+name: Daily news
+
+on:
+  schedule:
+    # 매일 07:03 KST(UTC+9). cron은 UTC 기준이라 전날 22:03이다.
+    # 정각에는 실행이 몰려 지연되기 쉬우므로 몇 분 늦춘다.
+    - cron: "3 22 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 실행 방식
+        type: choice
+        options:
+          - 확인만
+          - 테스트 메시지 1건
+          - 기사 10건 발송
+        default: 확인만
+  # GitHub 러너에서 네이버에 접속되는지 확인만 하고 전송하지 않는다.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/daily.yml
+      - src/**
+
+permissions:
+  contents: read
+
+# 대기 중인 발송이 확인용 실행에 밀려 취소되지 않도록 그룹을 나눈다.
+concurrency:
+  group: daily-${{ (github.event_name == 'push' || inputs.mode == '확인만') && 'dry-run' || 'send' }}
+  cancel-in-progress: false
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: src/requirements.txt
+      - run: pip install -r src/requirements.txt
+
+      - name: 확인만 (전송 안 함)
+        if: github.event_name == 'push' || inputs.mode == '확인만'
+        run: python src/lambda_function.py --dry-run
+
+      # 중복 전송을 막기 위해 실패해도 재시도하지 않는다.
+      - name: 텔레그램 전송
+        if: github.event_name == 'schedule' || inputs.mode == '테스트 메시지 1건' || inputs.mode == '기사 10건 발송'
+        env:
+          BOT_INFO: ${{ secrets.BOT_INFO }}
+          TEST_ONLY: ${{ inputs.mode == '테스트 메시지 1건' }}
+        run: |
+          if [ -z "$BOT_INFO" ]; then
+            echo "::error::저장소 시크릿 BOT_INFO가 없습니다. README의 설정 방법을 참고해 등록하세요."
+            exit 1
+          fi
+          if [ "$TEST_ONLY" = true ]; then
+            python src/lambda_function.py --test
+          else
+            python src/lambda_function.py
+          fi

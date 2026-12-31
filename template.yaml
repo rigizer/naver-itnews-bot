@@ -5,7 +5,7 @@ Description: Naver IT news Telegram bot
 Parameters:
   ScheduleExpression:
     Type: String
-    Default: cron(0 9 * * ? *)
+    Default: cron(0 7 * * ? *)
     Description: Schedule expression (Asia/Seoul)
   ScheduleState:
     Type: String

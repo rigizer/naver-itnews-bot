@@ -1,3 +1,4 @@
+import json
 import sys
 import traceback
 from types import SimpleNamespace
@@ -21,6 +22,8 @@ def context():
 def config(monkeypatch):
     monkeypatch.setenv("TELEGRAM_TOKEN", TOKEN)
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "-100")
+    monkeypatch.delenv("BOT_INFO", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
 
 @pytest.fixture
@@ -150,3 +153,80 @@ def test_load_config_missing_parameter(monkeypatch):
     fake_ssm(monkeypatch, {"Parameters": [], "InvalidParameters": ["/naver-itnews-bot/token"]})
     with pytest.raises(RuntimeError, match="/naver-itnews-bot/token"):
         lambda_function.load_config()
+
+
+def bot_info(**values):
+    return json.dumps({"naverItNewsCrawlBot": values})
+
+
+@pytest.fixture
+def only_bot_info(monkeypatch):
+    monkeypatch.delenv("TELEGRAM_TOKEN")
+    monkeypatch.delenv("TELEGRAM_CHAT_ID")
+    monkeypatch.setitem(sys.modules, "boto3", None)  # SSM을 조회하면 실패한다.
+    return lambda value: monkeypatch.setenv("BOT_INFO", value)
+
+
+@pytest.mark.parametrize("chat_id", ["-200", -200])
+def test_load_config_from_bot_info(only_bot_info, capsys, chat_id):
+    only_bot_info(bot_info(token=TOKEN + "\n", chatId=chat_id))
+    assert lambda_function.load_config() == (TOKEN, "-200")
+    assert capsys.readouterr().out == ""
+
+
+def test_telegram_variables_take_precedence_over_bot_info(monkeypatch):
+    monkeypatch.setenv("BOT_INFO", bot_info(token="other", chatId="-200"))
+    assert lambda_function.load_config() == (TOKEN, "-100")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "{" + TOKEN,
+        json.dumps(TOKEN),
+        json.dumps([TOKEN]),
+        json.dumps({"token": TOKEN, "chatId": "-200"}),
+        json.dumps({"naverItNewsCrawlBot": TOKEN}),
+        bot_info(token=TOKEN),
+        bot_info(token=TOKEN, chatId=""),
+        bot_info(token=TOKEN, chatId=None),
+        bot_info(token=[TOKEN], chatId="-200"),
+    ],
+)
+def test_invalid_bot_info_does_not_leak(only_bot_info, monkeypatch, capsys, value):
+    only_bot_info(value)
+    with pytest.raises(RuntimeError, match="BOT_INFO") as info:
+        lambda_function.load_config()
+    assert info.value.__context__ is None
+    assert TOKEN not in "".join(traceback.format_exception(info.value))
+
+    monkeypatch.setattr(sys, "argv", ["lambda_function.py"])
+    with pytest.raises(SystemExit):
+        lambda_function.main()
+    output = "".join(capsys.readouterr())
+    assert "BOT_INFO" in output
+    assert TOKEN not in output
+
+
+def test_values_are_masked_before_sending(only_bot_info, http, monkeypatch, capsys):
+    only_bot_info(bot_info(token=TOKEN, chatId="-200"))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr(sys, "argv", ["lambda_function.py", "--test"])
+
+    def post(url, **kwargs):
+        assert capsys.readouterr().out == f"::add-mask::{TOKEN}\n::add-mask::-200\n"
+        return original(url, **kwargs)
+
+    original = requests.post
+    monkeypatch.setattr(requests, "post", post)
+    lambda_function.main()
+    assert http.messages == ["메세지 테스트"]
+
+
+def test_cli_without_config(only_bot_info, http, monkeypatch, capsys):
+    only_bot_info("")
+    monkeypatch.setattr(sys, "argv", ["lambda_function.py"])
+    with pytest.raises(SystemExit):
+        lambda_function.main()
+    assert "BOT_INFO" in capsys.readouterr().err
+    assert http.gets == http.posts == []

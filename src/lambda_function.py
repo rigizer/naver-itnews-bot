@@ -1,4 +1,5 @@
 import argparse
+import json
 import logging
 import os
 
@@ -16,14 +17,51 @@ LOCAL_TIME_BUDGET = 180
 TIME_MARGIN = 5
 
 
+def parse_bot_info(text):
+    # 값이 오류나 로그에 남지 않도록 원래 예외는 연결하지 않고 except 블록 밖에서 새로 발생시킨다.
+    try:
+        info = json.loads(text)["naverItNewsCrawlBot"]
+        values = [info["token"], info["chatId"]]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        values = []
+
+    # chatId는 숫자로 적어도 된다.
+    if values and type(values[1]) is int:
+        values[1] = str(values[1])
+    if values and all(isinstance(v, str) and v.strip() for v in values):
+        return values[0].strip(), values[1].strip()
+
+    raise RuntimeError(
+        "BOT_INFO 형식이 올바르지 않습니다. naverItNewsCrawlBot의 token, chatId를 담은 JSON이어야 합니다."
+    )
+
+
+def mask_in_github_actions(*values):
+    # JSON 시크릿은 전체 문자열만 가려지므로 토큰과 채팅 ID를 따로 등록한다.
+    # 다른 로그보다 먼저 처리되도록 바로 flush한다.
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for value in values:
+            value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::add-mask::{value}", flush=True)
+
+
 def config_from_env():
-    return os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    """TELEGRAM_TOKEN과 TELEGRAM_CHAT_ID, BOT_INFO 순으로 찾고 없으면 None을 돌려준다."""
+    config = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if not all(config):
+        bot_info = os.environ.get("BOT_INFO")
+        if not bot_info:
+            return None
+        config = parse_bot_info(bot_info)
+
+    mask_in_github_actions(*config)
+    return config
 
 
 def load_config():
-    token, chat_id = config_from_env()
-    if token and chat_id:
-        return token, chat_id
+    config = config_from_env()
+    if config:
+        return config
 
     import boto3  # Lambda 런타임에 포함되어 있다.
 
@@ -85,10 +123,14 @@ def main():
         run(print)
         return
 
-    if not all(config_from_env()):
-        parser.error("TELEGRAM_TOKEN, TELEGRAM_CHAT_ID 환경 변수를 설정하세요.")
+    try:
+        config = config_from_env()
+    except RuntimeError as e:
+        parser.error(str(e))
+    if not config:
+        parser.error("TELEGRAM_TOKEN과 TELEGRAM_CHAT_ID 또는 BOT_INFO 환경 변수를 설정하세요.")
 
-    bot = TelegramBot(*config_from_env(), LOCAL_TIME_BUDGET)
+    bot = TelegramBot(*config, LOCAL_TIME_BUDGET)
     if args.test:
         bot.send("메세지 테스트")
     else:
