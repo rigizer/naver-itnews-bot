@@ -2,9 +2,11 @@ name: Daily news
 
 on:
   schedule:
-    # 매일 07:03 KST(UTC+9). cron은 UTC 기준이라 전날 22:03이다.
+    # 발송은 07:00 KST(UTC+9)다. 예약 실행은 몇 시간씩 늦게 시작될 수 있어
+    # 01:13~06:13 KST(UTC 16:13~21:13)에 한 시간 간격으로 여섯 번 실행한다.
+    # 06:00~07:00 KST에 시작된 첫 실행이 07:00까지 기다렸다가 보내고, 나머지는 그냥 끝낸다.
     # 정각에는 실행이 몰려 지연되기 쉬우므로 몇 분 늦춘다.
-    - cron: "3 22 * * *"
+    - cron: "13 16-21 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -24,32 +26,102 @@ on:
 
 permissions:
   contents: read
+  # 같은 날 먼저 시작된 예약 실행이 있는지 조회한다.
+  actions: read
 
 # 대기 중인 발송이 확인용 실행에 밀려 취소되지 않도록 그룹을 나눈다.
+# 예약 실행은 07:00까지 기다리는 동안 다음 실행을 막지 않도록 실행마다 그룹을 따로 둔다.
 concurrency:
-  group: daily-${{ (github.event_name == 'push' || inputs.mode == '확인만') && 'dry-run' || 'send' }}
+  group: daily-${{ github.event_name == 'schedule' && github.run_id || ((github.event_name == 'push' || inputs.mode == '확인만') && 'dry-run' || 'send') }}
   cancel-in-progress: false
+
+env:
+  # 발송 시각(KST). 바꾸면 위 cron도 이 시각의 6시간 전부터 1시간 전까지 실행되도록 맞춘다.
+  SEND_AT_KST: "07:00"
 
 jobs:
   news:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 예약 실행은 발송 시각까지 최대 1시간을 기다린다.
+    timeout-minutes: 80
     steps:
+      # 발송 시각 1시간 전보다 일찍 시작된 예약 실행은 아무것도 하지 않고 끝낸다.
+      - name: 발송 시간대 확인
+        id: gate
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 중복 확인과 기준이 같도록 실행이 만들어진 시각을 쓴다. 조회하지 못하면 현재 시각을 쓴다.
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at || true)
+          if [ -z "$created" ] || ! started=$(date -d "$created" +%s); then
+            started=$(date +%s)
+          fi
+          today=$(TZ=Asia/Seoul date -d "@$started" +%F)
+          target=$(TZ=Asia/Seoul date -d "$today $SEND_AT_KST" +%s)
+          open=$((target - 3600))
+          echo "시작 $(TZ=Asia/Seoul date -d "@$started" '+%F %T') KST, 발송 $(TZ=Asia/Seoul date -d "@$target" '+%F %T') KST"
+          if [ "$started" -lt "$open" ]; then
+            echo "::notice::발송 시각 1시간 전보다 일찍 시작되어 아무것도 하지 않습니다. 뒤에 예약된 실행이 보냅니다."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "open=$open" >> "$GITHUB_OUTPUT"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
+        if: steps.gate.outputs.skip != 'true'
       - uses: actions/setup-python@v7
+        if: steps.gate.outputs.skip != 'true'
         with:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: src/requirements.txt
       - run: pip install -r src/requirements.txt
+        if: steps.gate.outputs.skip != 'true'
 
       - name: 확인만 (전송 안 함)
         if: github.event_name == 'push' || inputs.mode == '확인만'
         run: python src/lambda_function.py --dry-run
 
+      # 발송 시각 이후에 시작된 실행은 기다리지 않는다.
+      - name: 발송 시각까지 대기, 중복 확인
+        id: wait
+        if: github.event_name == 'schedule' && steps.gate.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPEN: ${{ steps.gate.outputs.open }}
+          TARGET: ${{ steps.gate.outputs.target }}
+        run: |
+          now=$(date +%s)
+          if [ "$now" -lt "$TARGET" ]; then
+            echo "발송 시각까지 $((TARGET - now))초 기다립니다."
+            sleep "$((TARGET - now))"
+          fi
+          # 오늘 발송 시간대가 열린 뒤 먼저 시작된 예약 실행이 있으면 그 실행이 보낸다.
+          # 실패해도 재시도하지 않으므로 먼저 시작된 실행의 성공 여부는 따지지 않는다.
+          since=$(date -u -d "@$OPEN" +%Y-%m-%dT%H:%M:%SZ)
+          earlier=
+          for attempt in 1 2 3; do
+            if earlier=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/daily.yml/runs" \
+              -f event=schedule -f "created=>=$since" -f per_page=100 \
+              --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID)] | length"); then
+              break
+            fi
+            earlier=
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          if [ -z "$earlier" ]; then
+            # 조회하지 못했다고 보내지 않으면 그날 발송이 통째로 빠질 수 있어 그대로 보낸다.
+            echo "::warning::먼저 시작된 실행을 조회하지 못해 중복 확인 없이 보냅니다."
+          elif [ "$earlier" -gt 0 ]; then
+            echo "::notice::오늘 먼저 시작된 예약 실행이 ${earlier}건 있어 보내지 않습니다."
+            exit 0
+          fi
+          echo "send=true" >> "$GITHUB_OUTPUT"
+
       # 중복 전송을 막기 위해 실패해도 재시도하지 않는다.
       - name: 텔레그램 전송
-        if: github.event_name == 'schedule' || inputs.mode == '테스트 메시지 1건' || inputs.mode == '기사 10건 발송'
+        if: steps.wait.outputs.send == 'true' || inputs.mode == '테스트 메시지 1건' || inputs.mode == '기사 10건 발송'
         env:
           BOT_INFO: ${{ secrets.BOT_INFO }}
           TEST_ONLY: ${{ inputs.mode == '테스트 메시지 1건' }}
